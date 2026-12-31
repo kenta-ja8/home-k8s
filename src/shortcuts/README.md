@@ -114,3 +114,30 @@ records inserted in ~29 ms; repeated and numeric-alias retries ~10 ms,
 zero extra rows. Legacy ~546 ms initial / 284 ms retry. On a 138,002-row
 synthetic table without a natural-key index the 1,001-item retry took 44 ms.
 No production index/schema change needed for the initial rollout.
+
+## Heart rate production rollout (2026-12-31)
+
+Generate the two heart-rate shortcuts with the existing Collector Const
+shortcut identifier on the target device (never put the host in this repository):
+
+```sh
+python3 -B build_heart_rate_v2_collector.py <collector-const-id> '/tmp/Heart Rate Collector V2 Manual Test.shortcut' --manual
+python3 -B build_heart_rate_v2_collector.py <collector-const-id> '/tmp/Heart Rate Collector V2.shortcut'
+```
+
+Sign each using `shortcuts sign --mode people-who-know-me` and import with its
+intended name. The sender finds today's heart-rate samples without a limit,
+sends the column arrays once, and checks that only the route suffix is changed.
+The manual variant displays only counts. The automatic variant does not show
+a success dialog. Existing host configuration, collection window, trigger and
+network guard remain unchanged. On initial iPhone use, verify the Health and
+same-server permissions as requested by Shortcuts.
+
+Production deployment: all three server replicas rolled out; empty V2 request
+returned HTTP 200. The iPhone manual send returned HTTP 200 in 35 ms at the
+server; no new rows were written because the samples had already been collected.
+Collector Main now calls Heart Rate Collector V2 for heart rate only. The four
+other collectors are unchanged, and the old Heart Rate Collector is retained.
+If V2 encounters a problem, change just that Run Shortcut back to Heart Rate
+Collector. Confirm a subsequent automatic V2 request before considering further
+metrics.
