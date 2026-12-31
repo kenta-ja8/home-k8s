@@ -13,7 +13,12 @@ METRICS = {
     "mindfulMinute": ("Mindful Minutes", "Mindful Session"),
     "heartRate": ("Heart Rate", "Heart Rate"),
     "restingEnergy": ("Resting Energy", "Resting Calories"),
+    "heartRateVariability": ("Heart Rate Variability", "Heart Rate Variability"),
+    "restingHeartRate": ("Resting Heart Rate", "Resting Heart Rate"),
+    "wristTemperature": ("Wrist Temperature", "Wrist Temperature"),
 }
+
+ADDITIONAL_METRICS = {"heartRateVariability", "restingHeartRate", "wristTemperature"}
 
 FIELDS = {
     "value": "Value", "startDate": "Start Date", "endDate": "End Date",
@@ -137,12 +142,22 @@ def bind_sample(obj, health):
     return obj
 
 def original_find(root, metric, expected_type):
-    w = plistlib.loads((root / metric / "Shortcut.wflow").read_bytes())
+    template = "heartRate" if metric in ADDITIONAL_METRICS else metric
+    w = plistlib.loads((root / template / "Shortcut.wflow").read_bytes())
     find = copy.deepcopy(w["WFWorkflowActions"][0])
     assert find["WFWorkflowActionIdentifier"] == "is.workflow.actions.filter.health.quantity"
     p = find["WFWorkflowActionParameters"]
     filters = p["WFContentItemFilter"]["Value"]["WFActionParameterFilterTemplates"]
-    assert filters[0]["Values"]["Enumeration"]["Value"] == expected_type
+    if metric in ADDITIONAL_METRICS:
+        # Start from the verified Heart Rate action. Use a 30-day lookback for
+        # these low-volume metrics to build a personal baseline; the V2
+        # server deduplicates repeated samples.
+        assert filters[0]["Values"]["Enumeration"]["Value"] == "Heart Rate"
+        filters[0]["Values"]["Enumeration"]["Value"] = expected_type
+        assert filters[1]["Property"] == "Start Date"
+        filters[1]["Values"]["Number"] = "30"
+    else:
+        assert filters[0]["Values"]["Enumeration"]["Value"] == expected_type
     assert p.get("WFContentItemLimitEnabled", False) is False
     p["UUID"] = uid()  # preserve query parameters, not legacy references
     return find

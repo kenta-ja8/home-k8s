@@ -131,6 +131,9 @@ func TestCollectV2PostgresOtherMetrics(t *testing.T) {
 		{"restingEnergy", "h_resting_energies", "double precision", "1.03", "2.01", "1.030", nil},
 		{"sleep", "h_sleep_records", "text", "Core", "Deep", "Core", nil},
 		{"mindfulMinute", "h_mindful_minutes", "double precision", "2.34", "3.14", "2.31", convertStringToFloat},
+		{"heartRateVariability", "h_heart_rate_variabilities", "double precision", "32.5", "34.5", "32.50", nil},
+		{"restingHeartRate", "h_resting_heart_rates", "double precision", "61", "62", "61.0", nil},
+		{"wristTemperature", "h_wrist_temperatures", "double precision", "34.12", "35.12", "34.120", nil},
 	} {
 		t.Run(tc.metric, func(t *testing.T) {
 			// Static table/type constants above; verify table is temporary before writes.
@@ -147,6 +150,9 @@ func TestCollectV2PostgresOtherMetrics(t *testing.T) {
 			}
 			b := healthColumnsFixture()
 			b.Metric = tc.metric
+			if sampleType := map[string]string{"heartRateVariability": "Heart Rate Variability", "restingHeartRate": "Resting Heart Rate", "wristTemperature": "Wrist Temperature"}[tc.metric]; sampleType != "" {
+				b.Type = []string{sampleType, sampleType}
+			}
 			b.Value = []string{tc.value, tc.second}
 			b.Unit = []string{"", ""}
 			legacy := Item{Value: b.Value[0], StartTime: b.StartDate[0], EndTime: b.EndDate[0], Type: b.Type[0], Unit: b.Unit[0], Duration: b.Duration[0], Source: b.Source[0], Name: b.Name[0]}

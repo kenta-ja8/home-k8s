@@ -57,3 +57,18 @@ The five metrics passed a real-device manual submission on 2026-12-31.
 For backend regression tests, run `go test ./...` from src. The PostgreSQL
 integration tests require an isolated disposable database configured via
 HEALTH_V2_TEST_DSN; never use the production database for these tests.
+
+## Optional vital metrics
+
+The same generator can create three additional numeric collectors from the
+existing Heart Rate Find action. Use `--metric heartRateVariability`,
+`--metric restingHeartRate`, or `--metric wristTemperature`. The new
+collectors look back 30 days to establish a baseline. They use separate
+tables and the same bounded bulk endpoint. Apply
+`src/migrations/20261231_add_health_vitals.sql` before deploying the new server.
+
+Each new metric must report the corresponding Health sample type. Test the
+collectors independently on the iPhone before adding them to Collector Main;
+the wrist-temperature picker and permission must be confirmed on that device.
+Wrist temperature represents the sleeping wrist measurement, not core body
+temperature; do not substitute Body Temperature if the type is unavailable.

@@ -63,6 +63,7 @@ const (
 func (b HealthColumns) records() (string, []HealthRecord, error) {
 	var table string
 	var convert valueConverter
+	var sampleType string
 	switch b.Metric {
 	case "heartRate":
 		table = "h_heart_rates"
@@ -74,6 +75,12 @@ func (b HealthColumns) records() (string, []HealthRecord, error) {
 		table = "h_resting_energies"
 	case "mindfulMinute":
 		table, convert = "h_mindful_minutes", convertStringToFloat
+	case "heartRateVariability":
+		table, sampleType = "h_heart_rate_variabilities", "Heart Rate Variability"
+	case "restingHeartRate":
+		table, sampleType = "h_resting_heart_rates", "Resting Heart Rate"
+	case "wristTemperature":
+		table, sampleType = "h_wrist_temperatures", "Wrist Temperature"
 	default:
 		return "", nil, errors.New("unsupported metric")
 	}
@@ -113,6 +120,12 @@ func (b HealthColumns) records() (string, []HealthRecord, error) {
 
 	records := make([]HealthRecord, 0, n)
 	for i := 0; i < n; i++ {
+		// New collectors must not accept a different metric if a device
+		// interprets an unsupported Find Health Sample type incorrectly.
+		if sampleType != "" && !strings.EqualFold(b.Type[i], sampleType) &&
+			!(b.Metric == "wristTemperature" && (strings.EqualFold(b.Type[i], "Sleeping Wrist Temperature") || strings.EqualFold(b.Type[i], "Apple Sleeping Wrist Temperature"))) {
+			return "", nil, fmt.Errorf("unexpected sample type at index %d", i)
+		}
 		r, err := buildHealthRecord(Item{
 			Value: b.Value[i], StartTime: b.StartDate[i], EndTime: b.EndDate[i],
 			Type: b.Type[i], Unit: b.Unit[i], Duration: b.Duration[i],

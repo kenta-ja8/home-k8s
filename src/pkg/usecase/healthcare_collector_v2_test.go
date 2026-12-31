@@ -234,10 +234,16 @@ func TestV2OtherMetricsLegacyKeyAndFields(t *testing.T) {
 		{"activeEnergy", "h_active_energies", "12.34", "12.340", "double precision", nil},
 		{"restingEnergy", "h_resting_energies", "1.03", "1.030", "double precision", nil},
 		{"mindfulMinute", "h_mindful_minutes", "2.34", "2.31", "double precision", convertStringToFloat},
+		{"heartRateVariability", "h_heart_rate_variabilities", "35.34", "35.340", "double precision", nil},
+		{"restingHeartRate", "h_resting_heart_rates", "61", "61.0", "double precision", nil},
+		{"wristTemperature", "h_wrist_temperatures", "34.12", "34.120", "double precision", nil},
 	} {
 		t.Run(tc.metric, func(t *testing.T) {
 			b := healthColumnsFixture()
 			b.Metric = tc.metric
+			if sampleType := map[string]string{"heartRateVariability": "Heart Rate Variability", "restingHeartRate": "Resting Heart Rate", "wristTemperature": "Wrist Temperature"}[tc.metric]; sampleType != "" {
+				b.Type = []string{sampleType, sampleType}
+			}
 			b.Value[0] = tc.value
 			b.Unit[0] = ""
 			table, records, err := b.records()
@@ -308,5 +314,15 @@ func TestMindfulMetricOptionalQuantity(t *testing.T) {
 	_, _, err = b.records()
 	if err == nil {
 		t.Fatal("heart rate requires quantity")
+	}
+}
+
+func TestNewHealthMetricsRejectWrongType(t *testing.T) {
+	for _, metric := range []string{"heartRateVariability", "restingHeartRate", "wristTemperature"} {
+		b := healthColumnsFixture()
+		b.Metric = metric
+		if _, _, err := b.records(); err == nil {
+			t.Errorf("%s accepted a Heart Rate sample", metric)
+		}
 	}
 }
