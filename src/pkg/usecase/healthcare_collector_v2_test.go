@@ -326,3 +326,25 @@ func TestNewHealthMetricsRejectWrongType(t *testing.T) {
 		}
 	}
 }
+
+func TestSleepWristTemperatureType(t *testing.T) {
+	for _, name := range []string{"Sleep Wrist Temperature", "Wrist Temperature", "Sleeping Wrist Temperature", "Apple Sleeping Wrist Temperature"} {
+		b := healthColumnsFixture()
+		b.Metric = "wristTemperature"
+		b.Type = []string{name, name}
+		b.Value = []string{"34.2", "34.3"}
+		b.Unit = []string{"°C", "°C"}
+		table, records, err := b.records()
+		if err != nil || table != "h_wrist_temperatures" || len(records) != 2 {
+			t.Fatalf("type %q not accepted: %v", name, err)
+		}
+	}
+	for _, name := range []string{"Body Temperature", "Heart Rate", ""} {
+		b := healthColumnsFixture()
+		b.Metric = "wristTemperature"
+		b.Type = []string{name, name}
+		if _, _, err := b.records(); err == nil {
+			t.Fatalf("unexpected type %q accepted", name)
+		}
+	}
+}

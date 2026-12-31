@@ -15,7 +15,7 @@ METRICS = {
     "restingEnergy": ("Resting Energy", "Resting Calories"),
     "heartRateVariability": ("Heart Rate Variability", "Heart Rate Variability"),
     "restingHeartRate": ("Resting Heart Rate", "Resting Heart Rate"),
-    "wristTemperature": ("Wrist Temperature", "Wrist Temperature"),
+    "wristTemperature": ("Wrist Temperature", "Sleep Wrist Temperature"),
 }
 
 ADDITIONAL_METRICS = {"heartRateVariability", "restingHeartRate", "wristTemperature"}
