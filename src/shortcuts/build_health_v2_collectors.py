@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Consolidated V2 collector preserving the original Find Health Samples actions.
+"""Generate per-metric or consolidated V2 collectors preserving the original Find Health Samples actions.
 
 The original exports and Collector Const identifier are local inputs, not
 committed. Only the first Find action is copied from each original. Keep five
@@ -34,9 +34,13 @@ def original_find(root, metric, expected_type):
     p["UUID"] = uid()  # preserve query parameters, not legacy references
     return find
 
-def make(root, const_id, manual):
+def make(root, const_id, manual, selected=None):
     w = payload("heartRate")
-    w["WFWorkflowName"] = "Healthcare Collector V2"
+    metrics = [m for m in METRICS if selected is None or m[0] == selected]
+    if not metrics:
+        raise ValueError("Unknown metric")
+    w["WFWorkflowName"] = ("Healthcare Collector V2" if selected is None
+                           else metrics[0][1] + " Collector V2")
     key=text_literal("url")
     get_url=action("runworkflow", WFWorkflow={"workflowIdentifier":const_id,
         "workflowName":"Collector Const","isSelf":False},
@@ -54,7 +58,7 @@ def make(root, const_id, manual):
         WFInput={"Type":"Variable","Variable":attachment(replaced,"Updated Text")})
     actions=[key,get_url,old,replaced,guard]
     lines=[]
-    for metric, label, expected_type in METRICS:
+    for metric, label, expected_type in metrics:
         find=original_find(root,metric,expected_type)
         actions += [find]+bind_sample(payload(metric)["WFWorkflowActions"],find)
         body=actions[-1]
@@ -83,5 +87,6 @@ if __name__=="__main__":
     p.add_argument("collector_const_id")
     p.add_argument("output",type=Path)
     p.add_argument("--manual",action="store_true")
+    p.add_argument("--metric",choices=[m[0] for m in METRICS])
     a=p.parse_args()
-    a.output.write_bytes(plistlib.dumps(make(a.originals,a.collector_const_id,a.manual)))
+    a.output.write_bytes(plistlib.dumps(make(a.originals,a.collector_const_id,a.manual,a.metric)))

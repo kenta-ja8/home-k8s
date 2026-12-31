@@ -159,12 +159,23 @@ This preserves the exact legacy Find Health Samples predicates and their
 order (the original heart-rate/energy/sleep filters use the 1-day lookback,
 mindful uses 30 days). It obtains Collector Const once and issues five
 column-oriented POSTs with the same host and V2 suffix. No per-sample loop,
-no Health writes, no payload logging. Manual mode displays received and
-inserted counts for each metric; after the real-device test, remove that
-single success display from the imported shortcut, preserving its
-authorization identity, and have Collector Main call it once. The old
-individual collectors remain as rollback. V1 and V2 use the same
-per-metric lock during transition; no schema migration.
+no Health writes, no payload logging. Manual mode displays received and inserted counts for each metric.
+The consolidated manual test passed for all five metrics on iPhone.
+For production, retain the original modular arrangement so each metric
+can be inspected and rerun independently, using the exact same generator:
+
+```sh
+python3 -B build_health_v2_collectors.py /path/to/originals <collector-const-id> '/tmp/Heart Rate Collector V2.shortcut' --metric heartRate
+```
+
+Repeat for activeEnergy, sleep, mindfulMinute and restingEnergy, signing
+each as described above. Each production workflow contains one native
+Find, one bulk POST, and no per-sample loop. Collector Main calls the five
+metric-specific V2 shortcuts in the original order; its trigger, interval,
+network guard, and other actions remain unchanged. Old V1 shortcuts remain
+as rollback. V1 and V2 use the same per-metric lock during transition; no
+schema migration. The consolidated manual and intermediate test shortcuts
+were removed after validation; they can be regenerated from source.
 
 Sleep and mindful-session legacy records use empty strings for both unit and
 source. V2 omits those two category columns, and the server fills blanks to
