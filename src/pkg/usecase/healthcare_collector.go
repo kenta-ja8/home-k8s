@@ -196,6 +196,15 @@ func (u *HealthcareCollectorUsecase) save(ctx context.Context, items []Item, tab
 	tx := u.db.WithContext(ctx).Begin()
 	defer tx.Rollback()
 
+	// During the heart-rate rollout, serialize legacy and v2 writes on the
+	// same table before the legacy SELECT/INSERT sequence. Without this,
+	// a legacy SELECT could race a v2 insert during the parallel run.
+	if tableName == "h_heart_rates" {
+		if err := tx.Exec("LOCK TABLE h_heart_rates IN SHARE ROW EXCLUSIVE MODE").Error; err != nil {
+			return errors.Wrap(err, "failed to lock heart rate table")
+		}
+	}
+
 	for _, item := range items {
 		logger.Info("HealthcareCollectorUsecase Collect item: %+v", item)
 

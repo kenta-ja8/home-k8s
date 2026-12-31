@@ -30,6 +30,8 @@ func run(cfg *entity.Config) error {
 		errorHandler(healthcareCollectorUsecase.Collect(w, r), w)
 	})
 
+	r.Post("/v2/healthcare-collect", healthcareCollectorUsecase.CollectV2)
+
 	err = http.ListenAndServe(":8080", r)
 	if err != nil {
 		return err
