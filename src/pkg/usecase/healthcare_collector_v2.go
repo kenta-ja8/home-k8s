@@ -78,8 +78,8 @@ func (b HealthColumns) records() (string, []HealthRecord, error) {
 		return "", nil, errors.New("unsupported metric")
 	}
 
-	n := len(b.Value)
-	if n > maxHealthSamples {
+	n := len(b.StartDate)
+	if n > maxHealthSamples || len(b.Value) > maxHealthSamples {
 		return "", nil, errors.New("too many samples")
 	}
 	// These legacy category collectors stored empty unit and source columns.
@@ -92,6 +92,11 @@ func (b HealthColumns) records() (string, []HealthRecord, error) {
 		if len(b.Source) == 0 {
 			b.Source = make(healthStrings, n)
 		}
+	}
+	// Mindful Session is a category with no quantity; the legacy
+	// convertStringToFloat("") stored zero while duration carries the length.
+	if b.Metric == "mindfulMinute" && len(b.Value) == 0 {
+		b.Value = make(healthStrings, n)
 	}
 	for _, col := range []struct {
 		name string
@@ -268,10 +273,10 @@ func (u *HealthcareCollectorUsecase) CollectV2(w http.ResponseWriter, r *http.Re
 		}
 	}
 	// Operational counters only; never emit the health sample values.
-	logger.Info("health v2 collected metric=%s received=%d inserted=%d", body.Metric, len(body.Value), inserted)
+	logger.Info("health v2 collected metric=%s received=%d inserted=%d", body.Metric, len(body.StartDate), inserted)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(struct {
 		Received int `json:"received"`
 		Inserted int `json:"inserted"`
-	}{len(body.Value), inserted})
+	}{len(body.StartDate), inserted})
 }

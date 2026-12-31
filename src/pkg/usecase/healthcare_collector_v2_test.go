@@ -251,3 +251,20 @@ func TestCategoryMetricOptionalUnitAndSource(t *testing.T) {
 		})
 	}
 }
+
+func TestMindfulMetricOptionalQuantity(t *testing.T) {
+	b := healthColumnsFixture()
+	b.Metric = "mindfulMinute"
+	b.Value = nil
+	b.Unit = nil
+	b.Source = nil
+	_, rs, err := b.records()
+	if err != nil || len(rs) != 2 || rs[0].Value != "0" || rs[1].Value != "0" {
+		t.Fatal("absent mindful quantity must match legacy zero")
+	}
+	b.Metric = "heartRate"
+	_, _, err = b.records()
+	if err == nil {
+		t.Fatal("heart rate requires quantity")
+	}
+}

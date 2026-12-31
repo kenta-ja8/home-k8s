@@ -170,3 +170,9 @@ Sleep and mindful-session legacy records use empty strings for both unit and
 source. V2 omits those two category columns, and the server fills blanks to
 preserve the existing row representation and deduplication key. Numeric
 heart-rate and energy metrics continue to require both complete columns.
+
+Mindful sessions also have no numeric quantity in the legacy collector (it
+converted the empty Value to zero, keeping the session length in Duration).
+The V2 input omits Value for that metric and the backend applies the same
+legacy conversion. Received row count is determined by Start Date; the
+numeric metrics and sleep still require a matching Value array.

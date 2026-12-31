@@ -38,6 +38,10 @@ def make(metric):
         # the backend restores the legacy representation.
         if key in ("unit", "source") and metric in ("sleep", "mindfulMinute"):
             continue
+        # Mindful sessions are durations, not quantities. The legacy
+        # backend converted the missing Value to zero.
+        if key == "value" and metric == "mindfulMinute":
+            continue
         detail=action("properties.health.quantity",WFContentItemPropertyName=prop,WFInput=sample)
         actions.append(detail)
         if key in ("startDate","endDate"):
