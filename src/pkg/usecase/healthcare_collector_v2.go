@@ -219,16 +219,21 @@ func (u *HealthcareCollectorUsecase) CollectV2(w http.ResponseWriter, r *http.Re
 			http.Error(w, "request too large", http.StatusRequestEntityTooLarge)
 			return
 		}
+		// Log only a fixed error category, never JSON content, values or user-supplied field names.
+		logger.Warn("health v2 rejected: invalid request (%T)", err)
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
 	}
 	var extra any
 	if err := dec.Decode(&extra); err != io.EOF {
+		logger.Warn("health v2 rejected: trailing or invalid JSON")
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
 	}
 	table, records, err := body.records()
 	if err != nil {
+		// records() reports only fixed validation reasons, known column names and sample indices.
+		logger.Warn("health v2 rejected: %s", err.Error())
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
