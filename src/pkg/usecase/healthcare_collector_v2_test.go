@@ -50,6 +50,7 @@ func TestHealthColumnsValidation(t *testing.T) {
 		"mismatched lengths": func(b *HealthColumns) { b.Source = []string{"one"} },
 		"missing column":     func(b *HealthColumns) { b.Name = nil },
 		"unknown metric":     func(b *HealthColumns) { b.Metric = "unknown" },
+		"SQL in metric":      func(b *HealthColumns) { b.Metric = "heartRate; DROP TABLE h_heart_rates" },
 		"malformed date":     func(b *HealthColumns) { b.StartDate[0] = "invalid" },
 		"reversed dates":     func(b *HealthColumns) { b.EndDate[0] = "2025-12-31T00:00:00Z" },
 		"invalid duration":   func(b *HealthColumns) { b.Duration[0] = "invalid" },
@@ -144,6 +145,47 @@ func TestV2BulkLookupSQL(t *testing.T) {
 	insert := db.Table("h_heart_rates").Create(&records).Statement
 	if !strings.Contains(insert.SQL.String(), "INSERT INTO") || !strings.Contains(insert.SQL.String(), "),(") {
 		t.Fatalf("expected one multi-row insert: %s", insert.SQL.String())
+	}
+}
+
+// SQL identifiers come from the metric allowlist; untrusted text must remain
+// bound parameters in both the lookup and the insert.
+func TestV2SQLParameters(t *testing.T) {
+	db, err := gorm.Open(postgres.Open("host=localhost user=test dbname=test sslmode=disable"), &gorm.Config{
+		DryRun: true, DisableAutomaticPing: true, SkipDefaultTransaction: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const untrusted = "watch' OR '1'='1"
+	b := healthColumnsFixture()
+	b.Metric = "sleep"
+	b.Value[0] = untrusted
+	b.Source[0] = untrusted
+	b.Name[0] = untrusted
+	table, records, err := b.records()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sql, args := healthLookupQuery(table, false, records)
+	if strings.Contains(sql, untrusted) || args[1] != untrusted || args[2] != untrusted {
+		t.Fatal("lookup did not bind untrusted values")
+	}
+	stmt := db.Table(table).Create(&records).Statement
+	if stmt.Error != nil {
+		t.Fatal(stmt.Error)
+	}
+	if strings.Contains(stmt.SQL.String(), untrusted) {
+		t.Fatal("insert interpolated untrusted values")
+	}
+	count := 0
+	for _, arg := range stmt.Vars {
+		if str, ok := arg.(string); ok && str == untrusted {
+			count++
+		}
+	}
+	if count != 3 {
+		t.Fatalf("expected 3 bound untrusted values, got %d", count)
 	}
 }
 

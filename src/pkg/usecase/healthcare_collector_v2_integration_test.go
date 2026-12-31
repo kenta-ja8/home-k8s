@@ -73,7 +73,6 @@ func TestCollectV2Postgres(t *testing.T) {
 			t.Fatal(err)
 		}
 		w := httptest.NewRecorder()
-		start := time.Now()
 		u.CollectV2(w, httptest.NewRequest(http.MethodPost, "/v2/healthcare-collect", bytes.NewReader(data)))
 		if w.Code != http.StatusOK {
 			t.Fatalf("response status %d", w.Code)
@@ -88,33 +87,11 @@ func TestCollectV2Postgres(t *testing.T) {
 		if response.Received != len(body.Value) || response.Inserted != want {
 			t.Fatalf("received %d inserted %d; want %d / %d", response.Received, response.Inserted, len(body.Value), want)
 		}
-		t.Logf("received=%d inserted=%d elapsed=%s", response.Received, response.Inserted, time.Since(start))
 	}
 	request(b, size)
 	request(b, 0)
 	b.Value[0] = "70.000"
 	request(b, 0)
-	if os.Getenv("HEALTH_V2_COMPARE_LEGACY") == "1" {
-		if err := db.Exec("CREATE TEMP TABLE h_heart_rates_legacy_test (LIKE h_heart_rates INCLUDING ALL)").Error; err != nil {
-			t.Fatal(err)
-		}
-		items := make([]Item, size)
-		for i := range items {
-			items[i] = Item{Value: b.Value[i], StartTime: b.StartDate[i], EndTime: b.EndDate[i],
-				Type: b.Type[i], Unit: b.Unit[i], Duration: b.Duration[i], Source: b.Source[i], Name: b.Name[i]}
-		}
-		for _, name := range []string{"insert", "retry"} {
-			start := time.Now()
-			if err := u.save(context.Background(), items, "h_heart_rates_legacy_test", nil); err != nil {
-				t.Fatal(err)
-			}
-			t.Logf("legacy %s=%s", name, time.Since(start))
-		}
-		var n int64
-		if err := db.Table("h_heart_rates_legacy_test").Count(&n).Error; err != nil || n != size {
-			t.Fatalf("legacy count=%d", n)
-		}
-	}
 	b.Source[0] = "Another Synthetic Watch"
 	request(b, 1)
 	var count int64
@@ -124,20 +101,7 @@ func TestCollectV2Postgres(t *testing.T) {
 	if count != size+1 {
 		t.Fatalf("count=%d; want %d", count, size+1)
 	}
-	if os.Getenv("HEALTH_V2_SIZED_TEST") == "1" {
-		// Approximate current production table row count with synthetic old data.
-		if err := db.Exec(`INSERT INTO h_heart_rates(id,value,start_time,end_time,source)
-          SELECT 'synthetic-old-'||n, 70, '2025-01-01'::timestamptz + n*interval '1 minute',
-           '2025-01-01'::timestamptz + n*interval '1 minute', 'Synthetic Watch'
-          FROM generate_series(1,137000) AS n`).Error; err != nil {
-			t.Fatal(err)
-		}
-		if err := db.Exec("ANALYZE h_heart_rates").Error; err != nil {
-			t.Fatal(err)
-		}
-		t.Log("sized table: 138002 synthetic rows")
-		request(b, 0)
-	}
+
 }
 
 func TestCollectV2PostgresOtherMetrics(t *testing.T) {
