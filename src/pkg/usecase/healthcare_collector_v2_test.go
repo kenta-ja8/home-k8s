@@ -182,3 +182,49 @@ func TestNumericDeduplication(t *testing.T) {
 		t.Fatal("expected invalid numeric values to fail")
 	}
 }
+
+func TestV2OtherMetricsLegacyKeyAndFields(t *testing.T) {
+	for _, tc := range []struct {
+		metric, table, value, alias, sqlType string
+		convert                              valueConverter
+	}{
+		{"sleep", "h_sleep_records", "Core", "Core", "text", nil},
+		{"activeEnergy", "h_active_energies", "12.34", "12.340", "double precision", nil},
+		{"restingEnergy", "h_resting_energies", "1.03", "1.030", "double precision", nil},
+		{"mindfulMinute", "h_mindful_minutes", "2.34", "2.31", "double precision", convertStringToFloat},
+	} {
+		t.Run(tc.metric, func(t *testing.T) {
+			b := healthColumnsFixture()
+			b.Metric = tc.metric
+			b.Value[0] = tc.value
+			b.Unit[0] = ""
+			table, records, err := b.records()
+			if err != nil || table != tc.table {
+				t.Fatalf("table=%s err=%v", table, err)
+			}
+			legacy, err := buildHealthRecord(Item{Value: tc.value, StartTime: b.StartDate[0], EndTime: b.EndDate[0], Type: b.Type[0], Unit: b.Unit[0], Duration: b.Duration[0], Source: b.Source[0], Name: b.Name[0]}, tc.convert)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.metric != "sleep" {
+				legacy.Value, err = canonicalHealthNumber(legacy.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			legacy.BaseModel = records[0].BaseModel
+			if *legacy != records[0] {
+				t.Fatal("record differs from legacy")
+			}
+			b.Value[0] = tc.alias
+			_, again, err := b.records()
+			if err != nil || recordKey(again[0]) != recordKey(records[0]) {
+				t.Fatal("dedup key differs")
+			}
+			sql, _ := healthLookupQuery(table, tc.metric != "sleep", records)
+			if !strings.Contains(sql, "FROM "+tc.table+" ") || !strings.Contains(sql, "CAST(? AS "+tc.sqlType+")") {
+				t.Fatal("lookup table/type differs")
+			}
+		})
+	}
+}

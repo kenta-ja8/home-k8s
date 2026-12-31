@@ -141,3 +141,27 @@ other collectors are unchanged, and the old Heart Rate Collector is retained.
 If V2 encounters a problem, change just that Run Shortcut back to Heart Rate
 Collector. Confirm a subsequent automatic V2 request before considering further
 metrics.
+
+## All-metric collector
+
+Export the original five shortcuts locally as personal backups. Extract the
+workflow plist using the signed archive's public signing key and macOS
+`aea decrypt` / `aa extract`; do not commit or share the signed originals.
+Place the `Shortcut.wflow` files under local directories named activeEnergy,
+sleep, mindfulMinute, heartRate and restingEnergy. Generate the consolidated
+collector with:
+
+```sh
+python3 -B build_health_v2_collectors.py /path/to/originals <collector-const-id> '/tmp/Healthcare Collector V2.shortcut' --manual
+```
+
+This preserves the exact legacy Find Health Samples predicates and their
+order (the original heart-rate/energy/sleep filters use the 1-day lookback,
+mindful uses 30 days). It obtains Collector Const once and issues five
+column-oriented POSTs with the same host and V2 suffix. No per-sample loop,
+no Health writes, no payload logging. Manual mode displays received and
+inserted counts for each metric; after the real-device test, remove that
+single success display from the imported shortcut, preserving its
+authorization identity, and have Collector Main call it once. The old
+individual collectors remain as rollback. V1 and V2 use the same
+per-metric lock during transition; no schema migration.

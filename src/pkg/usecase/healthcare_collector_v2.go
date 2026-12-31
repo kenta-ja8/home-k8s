@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kenta-ja8/home-k8s-app/pkg/logger"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 )
@@ -212,8 +213,7 @@ func (u *HealthcareCollectorUsecase) CollectV2(w http.ResponseWriter, r *http.Re
 		err = db.Transaction(func(tx *gorm.DB) error {
 			// Serialize concurrent v2 writes per metric without a schema change.
 			// The table name is from the fixed switch above, never user input.
-			// The legacy heart-rate path takes the same lock during rollout.
-			// Other metrics should not yet use overlapping legacy/v2 requests.
+			// Every supported legacy path takes the same lock during rollout.
 			if err := tx.Exec("LOCK TABLE " + table + " IN SHARE ROW EXCLUSIVE MODE").Error; err != nil {
 				return err
 			}
@@ -256,6 +256,8 @@ func (u *HealthcareCollectorUsecase) CollectV2(w http.ResponseWriter, r *http.Re
 			return
 		}
 	}
+	// Operational counters only; never emit the health sample values.
+	logger.Info("health v2 collected metric=%s received=%d inserted=%d", body.Metric, len(body.Value), inserted)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(struct {
 		Received int `json:"received"`

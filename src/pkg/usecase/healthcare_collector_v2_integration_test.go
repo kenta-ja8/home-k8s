@@ -139,3 +139,76 @@ func TestCollectV2Postgres(t *testing.T) {
 		request(b, 0)
 	}
 }
+
+func TestCollectV2PostgresOtherMetrics(t *testing.T) {
+	dsn := os.Getenv("HEALTH_V2_TEST_DSN")
+	if dsn == "" {
+		t.Skip("requires an isolated PostgreSQL test server")
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
+		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetMaxOpenConns(1)
+	conn.SetMaxIdleConns(1)
+	u := &HealthcareCollectorUsecase{db: db}
+	for _, tc := range []struct {
+		metric, table, sqlType, value, second, alias string
+		convert                                      valueConverter
+	}{
+		{"activeEnergy", "h_active_energies", "double precision", "12.34", "11.20", "12.3400", nil},
+		{"restingEnergy", "h_resting_energies", "double precision", "1.03", "2.01", "1.030", nil},
+		{"sleep", "h_sleep_records", "text", "Core", "Deep", "Core", nil},
+		{"mindfulMinute", "h_mindful_minutes", "double precision", "2.34", "3.14", "2.31", convertStringToFloat},
+	} {
+		t.Run(tc.metric, func(t *testing.T) {
+			// Static table/type constants above; verify table is temporary before writes.
+			if err := db.Exec(fmt.Sprintf(`CREATE TEMP TABLE %s (
+				id text PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
+				value %s, start_time timestamptz NOT NULL, end_time timestamptz NOT NULL,
+				type_code text, unit text, duration text, duration_seconds integer, source text,
+				name text)`, tc.table, tc.sqlType)).Error; err != nil {
+				t.Fatal(err)
+			}
+			var temp bool
+			if err := db.Raw("SELECT relpersistence='t' FROM pg_class WHERE oid=CAST(? AS regclass)", tc.table).Scan(&temp).Error; err != nil || !temp {
+				t.Fatal("temp table not selected")
+			}
+			b := healthColumnsFixture()
+			b.Metric = tc.metric
+			b.Value = []string{tc.value, tc.second}
+			b.Unit = []string{"", ""}
+			legacy := Item{Value: b.Value[0], StartTime: b.StartDate[0], EndTime: b.EndDate[0], Type: b.Type[0], Unit: b.Unit[0], Duration: b.Duration[0], Source: b.Source[0], Name: b.Name[0]}
+			if err := u.save(context.Background(), []Item{legacy}, tc.table, tc.convert); err != nil {
+				t.Fatal(err)
+			}
+			request := func(want int) {
+				t.Helper()
+				data, err := json.Marshal(b)
+				if err != nil {
+					t.Fatal(err)
+				}
+				w := httptest.NewRecorder()
+				u.CollectV2(w, httptest.NewRequest(http.MethodPost, "/v2/healthcare-collect", bytes.NewReader(data)))
+				var response struct{ Received, Inserted int }
+				if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &response) != nil || response.Received != 2 || response.Inserted != want {
+					t.Fatalf("status=%d received=%d inserted=%d want=%d", w.Code, response.Received, response.Inserted, want)
+				}
+			}
+			request(1)
+			b.Value[0] = tc.alias
+			request(0)
+			var n int64
+			if err := db.Table(tc.table).Count(&n).Error; err != nil || n != 2 {
+				t.Fatalf("count=%d want=2", n)
+			}
+		})
+	}
+}
