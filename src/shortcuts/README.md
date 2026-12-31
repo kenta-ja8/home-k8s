@@ -165,3 +165,8 @@ single success display from the imported shortcut, preserving its
 authorization identity, and have Collector Main call it once. The old
 individual collectors remain as rollback. V1 and V2 use the same
 per-metric lock during transition; no schema migration.
+
+Sleep and mindful-session legacy records use empty strings for both unit and
+source. V2 omits those two category columns, and the server fills blanks to
+preserve the existing row representation and deduplication key. Numeric
+heart-rate and energy metrics continue to require both complete columns.

@@ -228,3 +228,26 @@ func TestV2OtherMetricsLegacyKeyAndFields(t *testing.T) {
 		})
 	}
 }
+
+func TestCategoryMetricOptionalUnitAndSource(t *testing.T) {
+	for _, metric := range []string{"sleep", "mindfulMinute", "activeEnergy", "restingEnergy", "heartRate"} {
+		t.Run(metric, func(t *testing.T) {
+			b := healthColumnsFixture()
+			b.Metric = metric
+			b.Unit = nil
+			b.Source = nil
+			_, rs, err := b.records()
+			if metric == "sleep" || metric == "mindfulMinute" {
+				if err != nil || len(rs) != 2 || rs[0].Unit != "" || rs[1].Unit != "" || rs[0].Source != "" || rs[1].Source != "" {
+					t.Fatal("unit and source must default to empty for category samples")
+				}
+				b.Unit = []string{"unexpected"}
+				if _, _, err := b.records(); err == nil {
+					t.Fatal("partial unit column must fail")
+				}
+			} else if err == nil {
+				t.Fatal("numeric metric requires unit column")
+			}
+		})
+	}
+}

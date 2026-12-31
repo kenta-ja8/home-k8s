@@ -33,6 +33,11 @@ def make(metric):
     d = dictionary({"metric":metric})
     actions = [check,d]
     for key, prop in FIELDS.items():
+        # The existing category collectors store empty unit and source.
+        # Omit those columns to avoid empty lists becoming input prompts;
+        # the backend restores the legacy representation.
+        if key in ("unit", "source") and metric in ("sleep", "mindfulMinute"):
+            continue
         detail=action("properties.health.quantity",WFContentItemPropertyName=prop,WFInput=sample)
         actions.append(detail)
         if key in ("startDate","endDate"):

@@ -82,6 +82,17 @@ func (b HealthColumns) records() (string, []HealthRecord, error) {
 	if n > maxHealthSamples {
 		return "", nil, errors.New("too many samples")
 	}
+	// These legacy category collectors stored empty unit and source columns.
+	// Preserve their representation and dedup keys even when Shortcuts
+	// omits empty property lists. Explicit nonempty arrays remain supported.
+	if b.Metric == "sleep" || b.Metric == "mindfulMinute" {
+		if len(b.Unit) == 0 {
+			b.Unit = make(healthStrings, n)
+		}
+		if len(b.Source) == 0 {
+			b.Source = make(healthStrings, n)
+		}
+	}
 	for _, col := range []struct {
 		name string
 		data []string
