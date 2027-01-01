@@ -1,33 +1,24 @@
 package usecase
 
 import (
-	"context"
-	"encoding/json"
-	"io"
-	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/kenta-ja8/home-k8s-app/pkg/entity"
-	"github.com/kenta-ja8/home-k8s-app/pkg/logger"
 	"github.com/kenta-ja8/home-k8s-app/pkg/repository"
 	"github.com/pkg/errors"
 	"gorm.io/gorm"
 )
 
 type HealthcareCollectorUsecase struct {
-	cfg *entity.Config
-	db  *gorm.DB
+	db *gorm.DB
 }
 
 func NewHealthcareCollectorUsecase(
-	cfg *entity.Config,
 	db *gorm.DB,
 ) *HealthcareCollectorUsecase {
 	return &HealthcareCollectorUsecase{
-		cfg: cfg,
-		db:  db,
+		db: db,
 	}
 }
 
@@ -41,14 +32,6 @@ type Item struct {
 	Source    string `json:"source"`
 	Name      string `json:"name"`
 }
-type RequestBody struct {
-	RestingEnergyItems []Item `json:"restingEnergyItems"`
-	ActiveEnergyItems  []Item `json:"activeEnergyItems"`
-	SleepItems         []Item `json:"sleepItems"`
-	MindfulMinuteItems []Item `json:"mindfulMinuteItems"`
-	HeartRateItems     []Item `json:"heartRateItems"`
-}
-
 type HealthRecord struct {
 	repository.BaseModel
 	Value           string
@@ -142,100 +125,4 @@ func buildHealthRecord(item Item, convert valueConverter) (*HealthRecord, error)
 		Source:          item.Source,
 		Name:            item.Name,
 	}, nil
-}
-
-func (u *HealthcareCollectorUsecase) Collect(w http.ResponseWriter, r *http.Request) error {
-	ctx := r.Context()
-	b, err := io.ReadAll(r.Body)
-	if err != nil {
-		return errors.WithStack(err)
-	}
-	var body RequestBody
-	err = json.Unmarshal(b, &body)
-	if err != nil {
-		return errors.WithStack(err)
-	}
-	defer func() { _ = r.Body.Close() }()
-
-	if len(body.ActiveEnergyItems) > 0 {
-		if err := u.save(ctx, body.ActiveEnergyItems, "h_active_energies", nil); err != nil {
-			return err
-		}
-	}
-	if len(body.RestingEnergyItems) > 0 {
-		if err := u.save(ctx, body.RestingEnergyItems, "h_resting_energies", nil); err != nil {
-			return err
-		}
-	}
-	if len(body.SleepItems) > 0 {
-		if err := u.save(ctx, body.SleepItems, "h_sleep_records", nil); err != nil {
-			return err
-		}
-	}
-	if len(body.MindfulMinuteItems) > 0 {
-		if err := u.save(ctx, body.MindfulMinuteItems, "h_mindful_minutes", convertStringToFloat); err != nil {
-			return err
-		}
-	}
-	if len(body.HeartRateItems) > 0 {
-		if err := u.save(ctx, body.HeartRateItems, "h_heart_rates", nil); err != nil {
-			return err
-		}
-	}
-
-	_, _ = w.Write([]byte("ok"))
-
-	return nil
-}
-
-func (u *HealthcareCollectorUsecase) save(ctx context.Context, items []Item, tableName string, convert valueConverter) error {
-	converter := convert
-	if converter == nil {
-		converter = identityConverter
-	}
-	tx := u.db.WithContext(ctx).Begin()
-	defer tx.Rollback()
-
-	// During rollout, serialize legacy and v2 writes for every supported metric.
-	// Without this, a legacy SELECT can race a V2 INSERT. The table is selected
-	// exclusively by the explicit allowlist.
-	switch tableName {
-	case "h_heart_rates", "h_active_energies", "h_resting_energies", "h_sleep_records", "h_mindful_minutes":
-		if err := tx.Exec("LOCK TABLE " + tableName + " IN SHARE ROW EXCLUSIVE MODE").Error; err != nil {
-			return errors.Wrap(err, "failed to lock health table")
-		}
-	}
-
-	for _, item := range items {
-		logger.Info("HealthcareCollectorUsecase Collect item: %+v", item)
-
-		record, err := buildHealthRecord(item, converter)
-		if err != nil {
-			return err
-		}
-
-		query := tx.WithContext(ctx).
-			Table(tableName).
-			Where("start_time = ? AND value = ? AND source = ?", record.StartTime, record.Value, record.Source)
-
-		var existing HealthRecord
-		if err := query.Take(&existing).Error; err != nil {
-			if !errors.Is(err, gorm.ErrRecordNotFound) {
-				return errors.Wrap(err, "failed to query")
-			}
-
-			if err := tx.WithContext(ctx).Table(tableName).Create(record).Error; err != nil {
-				return errors.Wrap(err, "failed to query")
-			}
-
-			logger.Info("created healthcare record: %+v", record)
-			continue
-		}
-
-		logger.Info("record already existed: %+v", &existing)
-	}
-
-	tx.Commit()
-
-	return nil
 }

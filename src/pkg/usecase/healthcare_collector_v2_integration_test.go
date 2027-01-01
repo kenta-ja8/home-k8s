@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -156,7 +155,13 @@ func TestCollectV2PostgresOtherMetrics(t *testing.T) {
 			b.Value = []string{tc.value, tc.second}
 			b.Unit = []string{"", ""}
 			legacy := Item{Value: b.Value[0], StartTime: b.StartDate[0], EndTime: b.EndDate[0], Type: b.Type[0], Unit: b.Unit[0], Duration: b.Duration[0], Source: b.Source[0], Name: b.Name[0]}
-			if err := u.save(context.Background(), []Item{legacy}, tc.table, tc.convert); err != nil {
+			// Seed a previously stored row directly to preserve the regression
+			// check against historical data without the retired V1 endpoint.
+			record, err := buildHealthRecord(legacy, tc.convert)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Table(tc.table).Create(record).Error; err != nil {
 				t.Fatal(err)
 			}
 			request := func(want int) {

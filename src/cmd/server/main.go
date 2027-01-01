@@ -19,17 +19,13 @@ func run(cfg *entity.Config) error {
 	}
 
 	sampleUsecase := usecase.NewSampleUsecase(cfg, db)
-	healthcareCollectorUsecase := usecase.NewHealthcareCollectorUsecase(cfg, db)
+	healthcareCollectorUsecase := usecase.NewHealthcareCollectorUsecase(db)
 
 	r := chi.NewRouter()
 	r.Use(middleware.Logger)
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		sampleUsecase.AccessDB(w, r)
 	})
-	r.Post("/healthcare-collect", func(w http.ResponseWriter, r *http.Request) {
-		errorHandler(healthcareCollectorUsecase.Collect(w, r), w)
-	})
-
 	r.Post("/v2/healthcare-collect", healthcareCollectorUsecase.CollectV2)
 
 	err = http.ListenAndServe(":8080", r)
@@ -37,14 +33,6 @@ func run(cfg *entity.Config) error {
 		return err
 	}
 	return nil
-}
-
-func errorHandler(err error, w http.ResponseWriter) {
-	if err != nil {
-		logger.Error("%+v", err)
-		w.WriteHeader(http.StatusInternalServerError)
-		_, _ = w.Write([]byte(err.Error()))
-	}
 }
 
 func main() {

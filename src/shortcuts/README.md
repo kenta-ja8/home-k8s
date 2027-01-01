@@ -1,8 +1,9 @@
 # Healthcare Collector V2
 
-Collector Main calls five metric-specific V2 shortcuts in the original order:
-Active Energy, Sleep, Mindful Minutes, Heart Rate, Resting Energy. The
-existing trigger, interval, network guard and V1 shortcuts are retained.
+Collector Main calls eight metric-specific V2 shortcuts:
+Active Energy, Sleep, Mindful Minutes, Heart Rate, Resting Energy, Heart Rate
+Variability, Resting Heart Rate and Wrist Temperature. The existing trigger,
+interval and network guard are unchanged.
 
 Each shortcut uses the original Find Health Samples filter (one-day lookback,
 30 days for mindfulness), extracts parallel property lists and sends one
@@ -10,7 +11,8 @@ JSON POST to /v2/healthcare-collect. No per-sample loop is necessary.
 
 ## Regenerate a collector
 
-Export the original five shortcuts locally, extract their workflow plists,
+Export the current five original-metric V2 shortcuts locally (or use archived
+exports of the original collectors), extract their workflow plists,
 and place the Shortcut.wflow files in directories named activeEnergy, sleep,
 mindfulMinute, heartRate and restingEnergy. Never commit these personal
 exports or the configured server URL.
@@ -21,17 +23,18 @@ shortcuts sign --mode people-who-know-me --input '/tmp/Heart Rate Collector V2.s
 ```
 
 Repeat with the other metric names as needed. Import the signed shortcut.
-The URL is derived from the existing Collector Const; only the legacy
-path suffix is replaced. On iPhone, grant the required Health and server
-permissions on first run. To roll back, change the corresponding Run
-Shortcut in Collector Main back to the original V1 collector.
+The URL is derived from the existing Collector Const; the base URL still ends
+in the original path and each V2 shortcut replaces that suffix. On iPhone,
+grant the required Health and server permissions on first run. Do not delete
+Collector Const or change its path without updating the V2 shortcuts.
 
 ## API
 
 The server validates column lengths, string types, dates and numeric values,
 limits requests to 4 MiB and 10,000 samples, and writes up to 500 rows per
-batch. V1 and V2 share a per-metric table lock and the legacy deduplication
-key (start_time, value, source). No schema migration is required.
+batch. Concurrent requests share a per-metric table lock and use the unchanged
+deduplication key (start_time, value, source). The retired V1 endpoint is no
+longer served; historical rows remain unchanged.
 
 Example using synthetic data:
 
@@ -53,12 +56,12 @@ Sleep and mindful-session requests omit unit and source to preserve the
 legacy empty strings. Mindful sessions also omit value (legacy zero);
 duration carries their length. The V2 server logs only metric and counts.
 
-The five metrics passed a real-device manual submission on 2026-12-31.
+All eight metrics passed real-device submissions on 2026-12-31 and 2027-01-01.
 For backend regression tests, run `go test ./...` from src. The PostgreSQL
 integration tests require an isolated disposable database configured via
 HEALTH_V2_TEST_DSN; never use the production database for these tests.
 
-## Optional vital metrics
+## Additional vital metrics
 
 The same generator can create three additional numeric collectors from the
 existing Heart Rate Find action. Use `--metric heartRateVariability`,

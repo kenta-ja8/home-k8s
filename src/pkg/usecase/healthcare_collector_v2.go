@@ -205,9 +205,7 @@ func healthLookupQuery(table string, numeric bool, batch []HealthRecord) (string
 		strings.Join(rows, ",") + ") AS incoming(start_time,value,source) ON h.start_time=incoming.start_time AND h.value=incoming.value AND h.source=incoming.source", args
 }
 
-// CollectV2 is intentionally separate from the existing endpoint.
-// Do not switch the iPhone automation until a real-device test confirms
-// that the parallel lists preserve every sample and its properties.
+// CollectV2 accepts bounded per-metric batches of parallel health sample lists.
 func (u *HealthcareCollectorUsecase) CollectV2(w http.ResponseWriter, r *http.Request) {
 	defer r.Body.Close()
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxHealthBody))
@@ -240,14 +238,13 @@ func (u *HealthcareCollectorUsecase) CollectV2(w http.ResponseWriter, r *http.Re
 	records = uniqueHealthRecords(records)
 	inserted := 0
 	if len(records) > 0 {
-		// The DB logger on the old path prints values. Suppress it for v2.
+		// Suppress database logging to avoid exposing health sample values.
 		db := u.db.WithContext(r.Context()).Session(&gorm.Session{
 			Logger: gormlogger.Default.LogMode(gormlogger.Silent),
 		})
 		err = db.Transaction(func(tx *gorm.DB) error {
 			// Serialize concurrent v2 writes per metric without a schema change.
 			// The table name is from the fixed switch above, never user input.
-			// Every supported legacy path takes the same lock during rollout.
 			if err := tx.Exec("LOCK TABLE " + table + " IN SHARE ROW EXCLUSIVE MODE").Error; err != nil {
 				return err
 			}

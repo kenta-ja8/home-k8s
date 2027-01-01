@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a loop-free V2 metric collector from its original Find action."""
+"""Generate a loop-free V2 metric collector from an exported Find action."""
 import argparse
 import copy
 import json
@@ -144,8 +144,10 @@ def bind_sample(obj, health):
 def original_find(root, metric, expected_type):
     template = "heartRate" if metric in ADDITIONAL_METRICS else metric
     w = plistlib.loads((root / template / "Shortcut.wflow").read_bytes())
-    find = copy.deepcopy(w["WFWorkflowActions"][0])
-    assert find["WFWorkflowActionIdentifier"] == "is.workflow.actions.filter.health.quantity"
+    find_actions = [a for a in w["WFWorkflowActions"]
+                    if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.filter.health.quantity"]
+    assert len(find_actions) == 1
+    find = copy.deepcopy(find_actions[0])
     p = find["WFWorkflowActionParameters"]
     filters = p["WFContentItemFilter"]["Value"]["WFActionParameterFilterTemplates"]
     if metric in ADDITIONAL_METRICS:
